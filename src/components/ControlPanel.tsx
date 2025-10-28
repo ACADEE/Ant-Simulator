@@ -5,33 +5,38 @@
 import React from 'react';
 import type { SimulationParams } from '../simulation/types';
 import { SIMULATION_CONSTANTS } from '../simulation/types';
+import type { InteractionMode } from './CanvasStage';
 
 interface ControlPanelProps {
   params: SimulationParams;
   isRunning: boolean;
   isPaused: boolean;
-  obstacleMode: boolean;
+  interactionMode: InteractionMode;
   obstacleSize: number;
+  hasFireObstacles: boolean;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
   onParamsChange: (params: Partial<SimulationParams>) => void;
-  onToggleObstacleMode: () => void;
+  onSetInteractionMode: (mode: InteractionMode) => void;
   onObstacleSizeChange: (size: number) => void;
+  onClearFire: () => void;
 }
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   params,
   isRunning,
   isPaused,
-  obstacleMode,
+  interactionMode,
   obstacleSize,
+  hasFireObstacles,
   onStart,
   onPause,
   onReset,
   onParamsChange,
-  onToggleObstacleMode,
-  onObstacleSizeChange
+  onSetInteractionMode,
+  onObstacleSizeChange,
+  onClearFire
 }) => {
   return (
     <div style={styles.panel}>
@@ -58,25 +63,62 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </Button>
       </Section>
 
-      {/* Section Obstacles */}
-      <Section title="🚧 OBSTACLES">
-        <Button
-          onClick={onToggleObstacleMode}
-          variant={obstacleMode ? 'danger' : 'success'}
-          fullWidth
-          style={obstacleMode ? { animation: 'pulse 1.5s infinite' } : undefined}
-        >
-          {obstacleMode ? '✅ Mode Obstacle ACTIVÉ' : '➕ Activer Mode Obstacle'}
-        </Button>
+      {/* Section Modes d'Interaction */}
+      <Section title="🎮 MODES D'INTERACTION">
+        <div style={styles.modeGrid}>
+          <ModeButton
+            active={interactionMode === 'add_obstacle'}
+            onClick={() => onSetInteractionMode(interactionMode === 'add_obstacle' ? 'none' : 'add_obstacle')}
+            icon="🚧"
+            label="Ajouter Obstacle"
+          />
+          <ModeButton
+            active={interactionMode === 'remove_obstacle'}
+            onClick={() => onSetInteractionMode(interactionMode === 'remove_obstacle' ? 'none' : 'remove_obstacle')}
+            icon="🗑️"
+            label="Supprimer Obstacle"
+          />
+          <ModeButton
+            active={interactionMode === 'move_food'}
+            onClick={() => onSetInteractionMode(interactionMode === 'move_food' ? 'none' : 'move_food')}
+            icon="🍔"
+            label="Déplacer Nourriture"
+          />
+          <ModeButton
+            active={interactionMode === 'add_fire'}
+            onClick={() => onSetInteractionMode(interactionMode === 'add_fire' ? 'none' : 'add_fire')}
+            icon="🔥"
+            label="Défi Feu"
+          />
+        </div>
 
-        {obstacleMode && (
+        {/* Infos contextuelles */}
+        {interactionMode === 'add_obstacle' && (
+          <InfoBox>
+            💡 Cliquez pour placer un obstacle. Clic droit pour annuler.
+          </InfoBox>
+        )}
+        {interactionMode === 'remove_obstacle' && (
+          <InfoBox>
+            💡 Cliquez sur un obstacle pour le supprimer.
+          </InfoBox>
+        )}
+        {interactionMode === 'move_food' && (
+          <InfoBox>
+            💡 Glissez-déposez les zones de nourriture. Les fourmis suivront les phéromones vers l'ancienne position pendant ~10s.
+          </InfoBox>
+        )}
+        {interactionMode === 'add_fire' && (
+          <InfoBox>
+            💡 Cliquez pour placer du feu (Défi 4). Les fourmis devront le contourner.
+          </InfoBox>
+        )}
+
+        {/* Taille pour obstacles et feu */}
+        {(interactionMode === 'add_obstacle' || interactionMode === 'add_fire') && (
           <>
-            <InfoBox>
-              💡 Cliquez sur le canvas pour placer un obstacle
-            </InfoBox>
-
             <Slider
-              label={`Taille de l'obstacle: ${obstacleSize}px`}
+              label={`Taille: ${obstacleSize}px`}
               min={15}
               max={80}
               value={obstacleSize}
@@ -89,15 +131,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   width: obstacleSize,
                   height: obstacleSize,
                   borderRadius: '50%',
-                  backgroundColor: '#6c757d',
-                  border: '2px solid #495057',
+                  backgroundColor: interactionMode === 'add_fire' ? '#ff4500' : '#6c757d',
+                  border: `2px solid ${interactionMode === 'add_fire' ? '#ff0000' : '#495057'}`,
                   margin: '0 auto',
                   opacity: 0.5
                 }}
               />
-              <p style={styles.previewLabel}>Aperçu (50%)</p>
+              <p style={styles.previewLabel}>Aperçu</p>
             </div>
           </>
+        )}
+
+        {/* Bouton pour supprimer le feu */}
+        {hasFireObstacles && (
+          <Button onClick={onClearFire} variant="danger" fullWidth>
+            🧯 Éteindre le feu
+          </Button>
         )}
       </Section>
 
@@ -242,17 +291,37 @@ const InfoBox: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={styles.infoBox}>{children}</div>
 );
 
+interface ModeButtonProps {
+  active: boolean;
+  onClick: () => void;
+  icon: string;
+  label: string;
+}
+
+const ModeButton: React.FC<ModeButtonProps> = ({ active, onClick, icon, label }) => (
+  <button
+    onClick={onClick}
+    style={{
+      ...styles.modeButton,
+      ...(active ? styles.modeButtonActive : {}),
+    }}
+  >
+    <div style={styles.modeIcon}>{icon}</div>
+    <div style={styles.modeLabel}>{label}</div>
+  </button>
+);
+
 // Styles
 
 const styles: { [key: string]: React.CSSProperties } = {
   panel: {
-    width: '300px',
+    width: '320px',
     backgroundColor: 'white',
     border: '2px solid #dee2e6',
     borderRadius: '8px',
     padding: '20px',
     boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-    maxHeight: '800px',
+    maxHeight: '85vh',
     overflowY: 'auto'
   },
   section: {
@@ -331,7 +400,44 @@ const styles: { [key: string]: React.CSSProperties } = {
   previewLabel: {
     fontSize: '11px',
     color: '#6c757d',
-    marginTop: '8px'
+    marginTop: '8px',
+    margin: '8px 0 0 0'
+  },
+  modeGrid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '8px',
+    marginBottom: '12px'
+  },
+  modeButton: {
+    padding: '12px 8px',
+    border: '2px solid #dee2e6',
+    borderRadius: '8px',
+    backgroundColor: 'white',
+    cursor: 'pointer',
+    transition: 'all 0.2s',
+    textAlign: 'center',
+    fontSize: '11px',
+    fontWeight: 500,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '4px'
+  },
+  modeButtonActive: {
+    backgroundColor: '#007bff',
+    borderColor: '#0056b3',
+    color: 'white',
+    transform: 'scale(1.05)',
+    boxShadow: '0 2px 8px rgba(0, 123, 255, 0.3)'
+  },
+  modeIcon: {
+    fontSize: '20px',
+    lineHeight: 1
+  },
+  modeLabel: {
+    fontSize: '10px',
+    lineHeight: 1.2
   }
 };
 

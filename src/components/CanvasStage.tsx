@@ -10,33 +10,37 @@ import {
   NEST_COLOR,
   OBSTACLE_COLOR,
   OBSTACLE_BORDER_COLOR,
+  FIRE_COLOR,
+  FIRE_BORDER_COLOR,
   CANVAS_CONFIG,
   SIMULATION_CONSTANTS
 } from '../simulation/types';
 
+export type InteractionMode = 'none' | 'add_obstacle' | 'remove_obstacle' | 'move_food' | 'add_fire';
+
 interface CanvasStageProps {
   state: SimulationState;
-  obstacleMode: boolean;
+  interactionMode: InteractionMode;
   obstacleSize: number;
   onCanvasClick?: (x: number, y: number) => void;
+  onCanvasRightClick?: (x: number, y: number) => void;
+  onFoodSourceDrag?: (sourceId: number, newX: number, newY: number) => void;
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   state,
-  obstacleMode,
+  interactionMode,
   obstacleSize,
-  onCanvasClick
+  onCanvasClick,
+  onCanvasRightClick,
+  onFoodSourceDrag
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mousePos, setMousePos] = React.useState<{ x: number; y: number } | null>(null);
+  const [draggedSource, setDraggedSource] = React.useState<{ id: number; offsetX: number; offsetY: number } | null>(null);
 
-  // Gérer le mouvement de la souris pour l'aperçu d'obstacle
+  // Gérer le mouvement de la souris
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!obstacleMode) {
-      setMousePos(null);
-      return;
-    }
-
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -44,14 +48,53 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     setMousePos({ x, y });
+
+    // Gérer le drag de source de nourriture
+    if (draggedSource && onFoodSourceDrag) {
+      const newX = x - draggedSource.offsetX;
+      const newY = y - draggedSource.offsetY;
+      onFoodSourceDrag(draggedSource.id, newX, newY);
+    }
   };
 
   const handleMouseLeave = () => {
     setMousePos(null);
+    setDraggedSource(null);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (interactionMode !== 'move_food') return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Chercher une source de nourriture à cette position
+    const source = state.foodSources.find(s => {
+      const dx = s.position.x - x;
+      const dy = s.position.y - y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      return dist <= s.radius;
+    });
+
+    if (source) {
+      setDraggedSource({
+        id: source.id,
+        offsetX: x - source.position.x,
+        offsetY: y - source.position.y
+      });
+    }
+  };
+
+  const handleMouseUp = () => {
+    setDraggedSource(null);
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!obstacleMode || !onCanvasClick) return;
+    if (!onCanvasClick) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -60,6 +103,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     onCanvasClick(x, y);
+  };
+
+  const handleRightClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (!onCanvasRightClick) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    onCanvasRightClick(x, y);
   };
 
   // Rendu de la simulation
@@ -86,14 +142,37 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     // Dessiner les fourmis
     drawAnts(ctx, state.ants);
 
-    // Dessiner l'aperçu d'obstacle si en mode obstacle
-    if (obstacleMode && mousePos) {
-      drawObstaclePreview(ctx, mousePos.x, mousePos.y, obstacleSize);
+    // Dessiner l'aperçu selon le mode d'interaction
+    if (mousePos) {
+      if (interactionMode === 'add_obstacle') {
+        drawObstaclePreview(ctx, mousePos.x, mousePos.y, obstacleSize, 'normal');
+      } else if (interactionMode === 'add_fire') {
+        drawObstaclePreview(ctx, mousePos.x, mousePos.y, obstacleSize, 'fire');
+      } else if (interactionMode === 'remove_obstacle') {
+        // Trouver l'obstacle sous le curseur
+        const obstacle = state.obstacles.find(o => {
+          const dx = o.position.x - mousePos.x;
+          const dy = o.position.y - mousePos.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          return dist <= o.radius;
+        });
+        if (obstacle) {
+          drawRemovalHighlight(ctx, obstacle.position.x, obstacle.position.y, obstacle.radius);
+        }
+      }
     }
 
     // Dessiner la légende
-    drawLegend(ctx);
+    drawLegend(ctx, interactionMode);
   });
+
+  // Déterminer le curseur approprié
+  const getCursor = () => {
+    if (interactionMode === 'add_obstacle' || interactionMode === 'add_fire') return 'crosshair';
+    if (interactionMode === 'remove_obstacle') return 'pointer';
+    if (interactionMode === 'move_food') return draggedSource ? 'grabbing' : 'grab';
+    return 'default';
+  };
 
   return (
     <div style={{ position: 'relative', display: 'inline-block' }}>
@@ -104,12 +183,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         style={{
           border: '2px solid #dee2e6',
           borderRadius: '8px',
-          cursor: obstacleMode ? 'crosshair' : 'default',
+          cursor: getCursor(),
           backgroundColor: CANVAS_CONFIG.BACKGROUND_COLOR
         }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
+        onMouseDown={handleMouseDown}
+        onMouseUp={handleMouseUp}
         onClick={handleClick}
+        onContextMenu={handleRightClick}
       />
     </div>
   );
@@ -200,7 +282,8 @@ function drawNest(ctx: CanvasRenderingContext2D, nest: { position: { x: number; 
  */
 function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: Obstacle[]): void {
   for (const obstacle of obstacles) {
-    const { position, radius } = obstacle;
+    const { position, radius, type } = obstacle;
+    const isFire = type === 'fire';
 
     // Ombre portée
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
@@ -209,28 +292,54 @@ function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: Obstacle[]): vo
     ctx.fill();
 
     // Corps de l'obstacle
-    ctx.fillStyle = OBSTACLE_COLOR;
+    if (isFire) {
+      // Dessiner le feu avec un gradient
+      const gradient = ctx.createRadialGradient(position.x, position.y, 0, position.x, position.y, radius);
+      gradient.addColorStop(0, '#ffff00');
+      gradient.addColorStop(0.4, '#ff8800');
+      gradient.addColorStop(0.7, FIRE_COLOR);
+      gradient.addColorStop(1, FIRE_BORDER_COLOR);
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.fillStyle = OBSTACLE_COLOR;
+    }
     ctx.beginPath();
     ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
     ctx.fill();
 
     // Contour
-    ctx.strokeStyle = OBSTACLE_BORDER_COLOR;
+    ctx.strokeStyle = isFire ? FIRE_BORDER_COLOR : OBSTACLE_BORDER_COLOR;
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Texture (lignes diagonales)
-    ctx.save();
-    ctx.clip();
-    ctx.strokeStyle = OBSTACLE_BORDER_COLOR + '60';
-    ctx.lineWidth = 2;
-    for (let i = -radius; i <= radius; i += 8) {
-      ctx.beginPath();
-      ctx.moveTo(position.x - radius + i, position.y - radius);
-      ctx.lineTo(position.x + radius + i, position.y + radius);
-      ctx.stroke();
+    if (isFire) {
+      // Animation de flammes (variations aléatoires)
+      ctx.save();
+      ctx.globalAlpha = 0.6 + Math.random() * 0.4;
+      ctx.fillStyle = '#ff0000';
+      for (let i = 0; i < 5; i++) {
+        const angle = (Math.PI * 2 * i) / 5 + Date.now() / 1000;
+        const flameX = position.x + Math.cos(angle) * (radius * 0.6);
+        const flameY = position.y + Math.sin(angle) * (radius * 0.6);
+        ctx.beginPath();
+        ctx.arc(flameX, flameY, radius * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      // Texture (lignes diagonales pour obstacles normaux)
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = OBSTACLE_BORDER_COLOR + '60';
+      ctx.lineWidth = 2;
+      for (let i = -radius; i <= radius; i += 8) {
+        ctx.beginPath();
+        ctx.moveTo(position.x - radius + i, position.y - radius);
+        ctx.lineTo(position.x + radius + i, position.y + radius);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 }
 
@@ -278,9 +387,11 @@ function drawObstaclePreview(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  radius: number
+  radius: number,
+  type: 'normal' | 'fire' = 'normal'
 ): void {
-  ctx.strokeStyle = '#dc3545';
+  const color = type === 'fire' ? FIRE_BORDER_COLOR : '#6c757d';
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.setLineDash([5, 5]);
   ctx.globalAlpha = 0.6;
@@ -292,11 +403,40 @@ function drawObstaclePreview(
 }
 
 /**
+ * Dessine l'aperçu de suppression
+ */
+function drawRemovalHighlight(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number
+): void {
+  ctx.strokeStyle = '#dc3545';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([5, 5]);
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  ctx.arc(x, y, radius + 5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Dessiner une croix
+  ctx.lineWidth = 2;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 10);
+  ctx.lineTo(x + 10, y + 10);
+  ctx.moveTo(x + 10, y - 10);
+  ctx.lineTo(x - 10, y + 10);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+/**
  * Dessine la légende
  */
-function drawLegend(ctx: CanvasRenderingContext2D): void {
+function drawLegend(ctx: CanvasRenderingContext2D, mode: InteractionMode): void {
   const x = 20;
-  const y = CANVAS_CONFIG.HEIGHT - 180;
+  const y = CANVAS_CONFIG.HEIGHT - 220;
   const lineHeight = 25;
 
   // Fond de la légende
@@ -304,7 +444,7 @@ function drawLegend(ctx: CanvasRenderingContext2D): void {
   ctx.strokeStyle = '#dee2e6';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(x - 10, y - 10, 200, 170, 8);
+  ctx.roundRect(x - 10, y - 10, 220, 210, 8);
   ctx.fill();
   ctx.stroke();
 
@@ -355,4 +495,29 @@ function drawLegend(ctx: CanvasRenderingContext2D): void {
   ctx.fill();
   ctx.fillStyle = '#212529';
   ctx.fillText('Obstacle', x + 20, currentY);
+  currentY += lineHeight;
+
+  // Feu
+  ctx.fillStyle = FIRE_COLOR;
+  ctx.beginPath();
+  ctx.arc(x + 5, currentY + 7, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#212529';
+  ctx.fillText('Feu (Défi 4)', x + 20, currentY);
+  currentY += lineHeight;
+
+  // Mode actif
+  if (mode !== 'none') {
+    currentY += 5;
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#007bff';
+    const modeTexts = {
+      add_obstacle: '+ Ajouter obstacle',
+      remove_obstacle: '- Supprimer obstacle',
+      move_food: '↔ Déplacer nourriture',
+      add_fire: '🔥 Ajouter feu',
+      none: ''
+    };
+    ctx.fillText(modeTexts[mode], x, currentY);
+  }
 }

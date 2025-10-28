@@ -8,13 +8,22 @@ import type {
   Nest,
   SimulationParams,
   SimulationMetrics,
-  SimulationState
+  SimulationState,
+  Vector2D
 } from './types';
 import { KnowledgeLevel, CANVAS_CONFIG, SIMULATION_CONSTANTS, SOURCE_COLORS } from './types';
 import { initRng, getRng } from './rng';
 import { SpatialGrid } from './SpatialGrid';
 import { ContactSystem } from './ContactSystem';
-import { updateAntBehavior, createAnt, createFoodSource, createObstacle } from './AntBehaviors';
+import {
+  updateAntBehavior,
+  createAnt,
+  createFoodSource,
+  createObstacle,
+  memorizePosition,
+  updateGlobalTime,
+  resetGlobalTime
+} from './AntBehaviors';
 import * as math from './math';
 
 export class SimulationEngine {
@@ -128,6 +137,9 @@ export class SimulationEngine {
     this.state.elapsedTime += deltaTime;
     this.frameCount++;
 
+    // Mettre à jour le temps global pour le système de phéromones
+    updateGlobalTime(deltaTime);
+
     // Réinitialiser la grille spatiale
     this.spatialGrid.clear();
 
@@ -229,6 +241,9 @@ export class SimulationEngine {
     this.contactSystem.updateParams(params.contactRadius, params.adoptionProbability);
     this.frameCount = 0;
     this.nextObstacleId = 0;
+
+    // Réinitialiser le temps global
+    resetGlobalTime();
   }
 
   /**
@@ -276,9 +291,32 @@ export class SimulationEngine {
   /**
    * Ajoute un obstacle à la simulation
    */
-  addObstacle(position: { x: number; y: number }, radius: number): void {
-    const obstacle = createObstacle(this.nextObstacleId++, position, radius);
+  addObstacle(position: { x: number; y: number }, radius: number, type: 'normal' | 'fire' = 'normal'): void {
+    const obstacle = createObstacle(this.nextObstacleId++, position, radius, type);
     this.state.obstacles.push(obstacle);
+  }
+
+  /**
+   * Supprime un obstacle spécifique
+   */
+  removeObstacle(obstacleId: number): void {
+    this.state.obstacles = this.state.obstacles.filter(o => o.id !== obstacleId);
+  }
+
+  /**
+   * Supprime un obstacle à une position donnée
+   */
+  removeObstacleAtPosition(position: Vector2D): boolean {
+    const index = this.state.obstacles.findIndex(obstacle => {
+      const dist = math.distance(position, obstacle.position);
+      return dist <= obstacle.radius;
+    });
+
+    if (index !== -1) {
+      this.state.obstacles.splice(index, 1);
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -287,6 +325,55 @@ export class SimulationEngine {
   clearObstacles(): void {
     this.state.obstacles = [];
     this.nextObstacleId = 0;
+  }
+
+  /**
+   * Supprime tous les obstacles de type feu
+   */
+  clearFireObstacles(): void {
+    this.state.obstacles = this.state.obstacles.filter(o => o.type !== 'fire');
+  }
+
+  /**
+   * Déplace une source de nourriture
+   */
+  moveFoodSource(sourceId: number, newPosition: Vector2D): void {
+    const source = this.state.foodSources.find(s => s.id === sourceId);
+    if (!source) return;
+
+    const oldPosition = { ...source.position };
+
+    // Déplacer la source
+    source.position = newPosition;
+
+    // Pour chaque fourmi qui ciblait cette source, mémoriser l'ancienne position
+    for (const ant of this.state.ants) {
+      if (ant.targetSource?.id === sourceId) {
+        // La fourmi suivait cette source, lui donner une mémoire de l'ancienne position
+        memorizePosition(ant, sourceId, oldPosition);
+      }
+    }
+  }
+
+  /**
+   * Trouve une source de nourriture à une position donnée
+   */
+  findFoodSourceAtPosition(position: Vector2D): FoodSource | null {
+    return this.state.foodSources.find(source => {
+      const dist = math.distance(position, source.position);
+      return dist <= source.radius;
+    }) || null;
+  }
+
+  /**
+   * Trouve un obstacle à une position donnée
+   */
+  findObstacleAtPosition(position: Vector2D): number {
+    const index = this.state.obstacles.findIndex(obstacle => {
+      const dist = math.distance(position, obstacle.position);
+      return dist <= obstacle.radius;
+    });
+    return index;
   }
 
   /**

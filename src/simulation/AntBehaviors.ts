@@ -7,6 +7,17 @@ import { AntState, KnowledgeLevel, SIMULATION_CONSTANTS, CANVAS_CONFIG } from '.
 import * as math from './math';
 import { getRng } from './rng';
 
+// Temps de simulation global pour le système de phéromones
+let globalSimulationTime = 0;
+
+export function updateGlobalTime(deltaTime: number): void {
+  globalSimulationTime += deltaTime;
+}
+
+export function resetGlobalTime(): void {
+  globalSimulationTime = 0;
+}
+
 /**
  * Met à jour le comportement d'une fourmi en fonction de son état
  */
@@ -135,6 +146,49 @@ function carryToNestBehavior(ant: Ant, nest: Nest, _deltaTime: number): void {
  * Comportement RETURN_TO_SOURCE : retourner à la source
  */
 function returnToSourceBehavior(ant: Ant, _deltaTime: number): void {
+  // Vérifier si la fourmi a une position mémorisée (phéromone)
+  if (ant.memorizedPosition) {
+    const timeSinceMemorized = globalSimulationTime - ant.memorizedPosition.timestamp;
+
+    // Si les phéromones ont expiré, oublier et explorer
+    if (timeSinceMemorized > SIMULATION_CONSTANTS.PHEROMONE_DECAY_TIME) {
+      ant.memorizedPosition = null;
+      ant.targetSource = null;
+      ant.state = AntState.EXPLORE;
+      return;
+    }
+
+    // Naviguer vers la position mémorisée
+    const desired = math.subtract(ant.memorizedPosition.position, ant.position);
+    const distance = math.magnitude(desired);
+
+    // Si arrivé à l'ancienne position
+    if (distance < 30) { // Zone de tolérance
+      // Vérifier si la source est toujours là
+      if (ant.targetSource) {
+        const actualDist = math.distance(ant.position, ant.targetSource.position);
+        if (actualDist < ant.targetSource.radius) {
+          // La source est là, ramasser
+          ant.state = AntState.DETECTED_SOURCE;
+          ant.memorizedPosition = null;
+          return;
+        }
+      }
+
+      // La source n'est plus là, devenir exploratrice
+      ant.memorizedPosition = null;
+      ant.targetSource = null;
+      ant.state = AntState.EXPLORE;
+      return;
+    }
+
+    // Continuer vers la position mémorisée
+    const normalized = math.normalize(desired);
+    ant.velocity = math.multiply(normalized, ant.speed);
+    ant.heading = Math.atan2(desired.y, desired.x);
+    return;
+  }
+
   if (!ant.targetSource) {
     ant.state = AntState.EXPLORE;
     return;
@@ -275,6 +329,7 @@ export function createAnt(
     knowledgeLevel: KnowledgeLevel.NONE,
     knownSources: [],
     targetSource: null,
+    memorizedPosition: null,
     load: 0,
     deliveryCount: 0,
     speed: baseSpeed
@@ -308,11 +363,28 @@ export function createFoodSource(
 export function createObstacle(
   id: number,
   position: Vector2D,
-  radius: number
+  radius: number,
+  type: 'normal' | 'fire' = 'normal'
 ): Obstacle {
   return {
     id,
     position,
-    radius
+    radius,
+    type
+  };
+}
+
+/**
+ * Mémorise une position pour simuler les phéromones
+ */
+export function memorizePosition(
+  ant: Ant,
+  sourceId: number,
+  position: Vector2D
+): void {
+  ant.memorizedPosition = {
+    sourceId,
+    position: { ...position },
+    timestamp: globalSimulationTime
   };
 }

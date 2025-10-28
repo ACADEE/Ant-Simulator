@@ -7,6 +7,7 @@ import { SimulationEngine } from './simulation/SimulationEngine';
 import type { SimulationParams, GraphDataPoint } from './simulation/types';
 import { KnowledgeLevel, SIMULATION_CONSTANTS } from './simulation/types';
 import { CanvasStage } from './components/CanvasStage';
+import type { InteractionMode } from './components/CanvasStage';
 import { ControlPanel } from './components/ControlPanel';
 import { MetricsHUD } from './components/MetricsHUD';
 import { Dashboard } from './components/Dashboard';
@@ -25,7 +26,7 @@ function App() {
 
   // État de l'application
   const [params, setParams] = useState<SimulationParams>(initialParams);
-  const [obstacleMode, setObstacleMode] = useState(false);
+  const [interactionMode, setInteractionMode] = useState<InteractionMode>('none');
   const [obstacleSize, setObstacleSize] = useState(30);
   const [, forceUpdate] = useState(0);
 
@@ -162,25 +163,51 @@ function App() {
     engineRef.current.updateParams(newParams);
   };
 
-  const handleToggleObstacleMode = () => {
-    setObstacleMode(!obstacleMode);
+  const handleSetInteractionMode = (mode: InteractionMode) => {
+    setInteractionMode(mode);
   };
 
   const handleCanvasClick = (x: number, y: number) => {
-    if (obstacleMode) {
-      engineRef.current.addObstacle({ x, y }, obstacleSize);
+    const engine = engineRef.current;
+
+    switch (interactionMode) {
+      case 'add_obstacle':
+        engine.addObstacle({ x, y }, obstacleSize, 'normal');
+        break;
+      case 'add_fire':
+        engine.addObstacle({ x, y }, obstacleSize, 'fire');
+        break;
+      case 'remove_obstacle':
+        engine.removeObstacleAtPosition({ x, y });
+        break;
+      default:
+        break;
     }
+  };
+
+  const handleCanvasRightClick = (x: number, y: number) => {
+    // Clic droit pour supprimer un obstacle
+    engineRef.current.removeObstacleAtPosition({ x, y });
+  };
+
+  const handleFoodSourceDrag = (sourceId: number, newX: number, newY: number) => {
+    engineRef.current.moveFoodSource(sourceId, { x: newX, y: newY });
+  };
+
+  const handleClearFire = () => {
+    engineRef.current.clearFireObstacles();
   };
 
   const engine = engineRef.current;
   const state = engine.getState();
   const metrics = engine.getMetrics();
+  const hasFireObstacles = state.obstacles.some(o => o.type === 'fire');
 
   return (
     <div className="app">
       <header className="app-header">
         <h1>🐜 SIMULATION FOURMIS DIGITALES</h1>
-        <p className="subtitle">Intelligence en essaim • Transmission d'info par contact</p>
+        <p className="subtitle">Intelligence en essaim • Transmission d'info par contact • Comportement réaliste</p>
       </header>
 
       <div className="app-layout">
@@ -189,14 +216,16 @@ function App() {
             params={params}
             isRunning={state.isRunning}
             isPaused={state.isPaused}
-            obstacleMode={obstacleMode}
+            interactionMode={interactionMode}
             obstacleSize={obstacleSize}
+            hasFireObstacles={hasFireObstacles}
             onStart={handleStart}
             onPause={handlePause}
             onReset={handleReset}
             onParamsChange={handleParamsChange}
-            onToggleObstacleMode={handleToggleObstacleMode}
+            onSetInteractionMode={handleSetInteractionMode}
             onObstacleSizeChange={setObstacleSize}
+            onClearFire={handleClearFire}
           />
 
           <div style={{ marginTop: '20px' }}>
@@ -208,9 +237,11 @@ function App() {
           <div className="canvas-container">
             <CanvasStage
               state={state}
-              obstacleMode={obstacleMode}
+              interactionMode={interactionMode}
               obstacleSize={obstacleSize}
               onCanvasClick={handleCanvasClick}
+              onCanvasRightClick={handleCanvasRightClick}
+              onFoodSourceDrag={handleFoodSourceDrag}
             />
           </div>
 

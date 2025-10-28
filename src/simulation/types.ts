@@ -37,6 +37,7 @@ export interface Ant {
   knowledgeLevel: KnowledgeLevel;
   knownSources: FoodSource[]; // Sources connues
   targetSource: FoodSource | null; // Source cible actuelle
+  memorizedPosition: MemorizedFoodPosition | null; // Position mémorisée pour simuler phéromones
   load: number;               // 0 ou 1 (porte nourriture)
   deliveryCount: number;      // Nombre de livraisons effectuées
   speed: number;              // Vitesse de déplacement
@@ -64,6 +65,14 @@ export interface Obstacle {
   id: number;
   position: Vector2D;
   radius: number;
+  type?: 'normal' | 'fire'; // Type d'obstacle
+}
+
+// Position mémorisée d'une source de nourriture (pour simuler les phéromones)
+export interface MemorizedFoodPosition {
+  sourceId: number;
+  position: Vector2D;
+  timestamp: number;
 }
 
 // Paramètres de simulation
@@ -136,7 +145,8 @@ export const SIMULATION_CONSTANTS = {
   FPS_TARGET: 60,
   METRICS_UPDATE_INTERVAL: 250, // ms
   GRAPH_HISTORY_LENGTH: 500,    // points (125s à 4Hz)
-  GRAPH_TIME_WINDOW: 125        // secondes
+  GRAPH_TIME_WINDOW: 125,       // secondes
+  PHEROMONE_DECAY_TIME: 10      // Temps avant que la fourmi oublie l'ancienne position (secondes)
 } as const;
 
 // Couleurs des états
@@ -156,3 +166,7 @@ export const NEST_COLOR = '#8B4513'; // Marron
 // Couleur des obstacles
 export const OBSTACLE_COLOR = '#6c757d'; // Gris
 export const OBSTACLE_BORDER_COLOR = '#495057'; // Gris foncé
+
+// Couleur du feu
+export const FIRE_COLOR = '#ff4500'; // Orange-rouge
+export const FIRE_BORDER_COLOR = '#ff0000'; // Rouge
