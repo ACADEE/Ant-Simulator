@@ -19,23 +19,37 @@ interface CanvasStageProps {
   obstacleMode: boolean;
   obstacleSize: number;
   onCanvasClick?: (x: number, y: number) => void;
+  onFoodSourceMove?: (sourceId: number, newX: number, newY: number) => void;
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   state,
   obstacleMode,
   obstacleSize,
-  onCanvasClick
+  onCanvasClick,
+  onFoodSourceMove
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mousePos, setMousePos] = React.useState<{ x: number; y: number } | null>(null);
+  const [draggingSource, setDraggingSource] = React.useState<number | null>(null);
+  const [dragOffset, setDragOffset] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Gérer le mouvement de la souris pour l'aperçu d'obstacle
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!obstacleMode) {
-      setMousePos(null);
-      return;
+  // Vérifie si la souris est sur une zone de nourriture
+  const getFoodSourceAtPosition = (x: number, y: number): FoodSource | null => {
+    for (const source of state.foodSources) {
+      const dx = x - source.position.x;
+      const dy = y - source.position.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance <= source.radius) {
+        return source;
+      }
     }
+    return null;
+  };
+
+  // Gérer le début du glisser-déposer
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (obstacleMode) return; // Pas de drag en mode obstacle
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -43,11 +57,56 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    setMousePos({ x, y });
+
+    const source = getFoodSourceAtPosition(x, y);
+    if (source) {
+      setDraggingSource(source.id);
+      setDragOffset({
+        x: x - source.position.x,
+        y: y - source.position.y
+      });
+    }
+  };
+
+  // Gérer le mouvement de la souris
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Si on est en train de déplacer une source
+    if (draggingSource !== null && onFoodSourceMove) {
+      const newX = x - dragOffset.x;
+      const newY = y - dragOffset.y;
+      onFoodSourceMove(draggingSource, newX, newY);
+      return;
+    }
+
+    // Sinon, gérer l'aperçu d'obstacle
+    if (obstacleMode) {
+      setMousePos({ x, y });
+    } else {
+      // Afficher le curseur différent si on survole une zone de nourriture
+      const source = getFoodSourceAtPosition(x, y);
+      if (source) {
+        canvas.style.cursor = 'move';
+      } else {
+        canvas.style.cursor = 'default';
+      }
+    }
+  };
+
+  // Gérer la fin du glisser-déposer
+  const handleMouseUp = () => {
+    setDraggingSource(null);
   };
 
   const handleMouseLeave = () => {
     setMousePos(null);
+    setDraggingSource(null);
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -75,7 +134,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ctx.fillRect(0, 0, CANVAS_CONFIG.WIDTH, CANVAS_CONFIG.HEIGHT);
 
     // Dessiner les sources de nourriture
-    drawFoodSources(ctx, state.foodSources);
+    drawFoodSources(ctx, state.foodSources, draggingSource);
 
     // Dessiner le nid
     drawNest(ctx, state.nest);
@@ -107,7 +166,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           cursor: obstacleMode ? 'crosshair' : 'default',
           backgroundColor: CANVAS_CONFIG.BACKGROUND_COLOR
         }}
+        onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
         onClick={handleClick}
       />
@@ -118,16 +179,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 /**
  * Dessine les sources de nourriture
  */
-function drawFoodSources(ctx: CanvasRenderingContext2D, sources: FoodSource[]): void {
+function drawFoodSources(ctx: CanvasRenderingContext2D, sources: FoodSource[], draggingSourceId: number | null = null): void {
   for (const source of sources) {
-    const { position, radius, capacity, initialCapacity, color } = source;
+    const { position, radius, capacity, initialCapacity, color, id } = source;
+    const isDragging = id === draggingSourceId;
 
     // Opacité basée sur la capacité restante
     const opacity = Math.max(0.2, capacity / initialCapacity);
 
+    // Si la source est en cours de déplacement, ajouter un halo lumineux
+    if (isDragging) {
+      ctx.strokeStyle = color + '60';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(position.x, position.y, radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = color + '30';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(position.x, position.y, radius + 15, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Halo de détection (transparent)
     ctx.strokeStyle = color + '40'; // 40 = ~25% opacité en hex
-    ctx.lineWidth = 2;
+    ctx.lineWidth = isDragging ? 3 : 2;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
     ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
@@ -142,7 +220,7 @@ function drawFoodSources(ctx: CanvasRenderingContext2D, sources: FoodSource[]): 
 
     // Contour
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = isDragging ? 4 : 2;
     ctx.stroke();
 
     // Jauge circulaire

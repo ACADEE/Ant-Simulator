@@ -40,6 +40,10 @@ export interface Ant {
   load: number;               // 0 ou 1 (porte nourriture)
   deliveryCount: number;      // Nombre de livraisons effectuées
   speed: number;              // Vitesse de déplacement
+  detourDistance: number;     // Distance totale de contournement accumulée
+  targetPrecision: number;    // Précision de navigation (0-1, réduite par les détours)
+  isDetouring: boolean;       // Est en train de contourner un obstacle
+  detourStartPos: Vector2D | null; // Position au début du contournement
 }
 
 // Source de nourriture
@@ -136,7 +140,12 @@ export const SIMULATION_CONSTANTS = {
   FPS_TARGET: 60,
   METRICS_UPDATE_INTERVAL: 250, // ms
   GRAPH_HISTORY_LENGTH: 500,    // points (125s à 4Hz)
-  GRAPH_TIME_WINDOW: 125        // secondes
+  GRAPH_TIME_WINDOW: 125,       // secondes
+  OBSTACLE_DETECTION_RANGE: 30, // Distance de détection des obstacles
+  DETOUR_LOSS_RATE: 0.002,      // Perte de précision par pixel de détour
+  MIN_PRECISION: 0.2,           // Précision minimale (ne jamais descendre en dessous)
+  PRECISION_RECOVERY_RATE: 0.5, // Récupération de précision par seconde
+  AVOIDANCE_FORCE: 1.5          // Force du contournement d'obstacle
 } as const;
 
 // Couleurs des états

@@ -172,6 +172,10 @@ function App() {
     }
   };
 
+  const handleFoodSourceMove = (sourceId: number, newX: number, newY: number) => {
+    engineRef.current.moveFoodSource(sourceId, newX, newY);
+  };
+
   const engine = engineRef.current;
   const state = engine.getState();
   const metrics = engine.getMetrics();
@@ -211,6 +215,7 @@ function App() {
               obstacleMode={obstacleMode}
               obstacleSize={obstacleSize}
               onCanvasClick={handleCanvasClick}
+              onFoodSourceMove={handleFoodSourceMove}
             />
           </div>
 

@@ -19,16 +19,16 @@ export function updateAntBehavior(
 ): void {
   switch (ant.state) {
     case AntState.EXPLORE:
-      exploreBehavior(ant, foodSources, deltaTime);
+      exploreBehavior(ant, foodSources, deltaTime, obstacles);
       break;
     case AntState.DETECTED_SOURCE:
       detectedSourceBehavior(ant);
       break;
     case AntState.CARRY_TO_NEST:
-      carryToNestBehavior(ant, nest, deltaTime);
+      carryToNestBehavior(ant, nest, deltaTime, obstacles);
       break;
     case AntState.RETURN_TO_SOURCE:
-      returnToSourceBehavior(ant, deltaTime);
+      returnToSourceBehavior(ant, deltaTime, obstacles);
       break;
   }
 
@@ -40,12 +40,15 @@ export function updateAntBehavior(
 
   // Gérer les collisions avec les obstacles
   handleObstacleCollisions(ant, obstacles);
+
+  // Mettre à jour le système de contournement et la précision
+  updateDetourTracking(ant, deltaTime);
 }
 
 /**
  * Comportement EXPLORE : marche aléatoire
  */
-function exploreBehavior(ant: Ant, foodSources: FoodSource[], _deltaTime: number): void {
+function exploreBehavior(ant: Ant, foodSources: FoodSource[], _deltaTime: number, obstacles: Obstacle[]): void {
   const random = getRng();
 
   // Random walk avec légère persistance directionnelle
@@ -53,8 +56,21 @@ function exploreBehavior(ant: Ant, foodSources: FoodSource[], _deltaTime: number
     ant.heading += (random() - 0.5) * Math.PI * 0.5; // ±45°
   }
 
-  // Mettre à jour la vélocité
-  ant.velocity = math.vectorFromAngle(ant.heading, ant.speed);
+  // Calculer la vélocité de base
+  let baseVelocity = math.vectorFromAngle(ant.heading, ant.speed);
+
+  // Appliquer l'évitement d'obstacles même en mode exploration
+  const avoidance = calculateAvoidanceVector(ant, obstacles);
+  if (math.magnitude(avoidance) > 0.1) {
+    // Combiner la direction aléatoire avec l'évitement
+    let combined = math.add(baseVelocity, math.multiply(avoidance, ant.speed));
+    combined = math.normalize(combined);
+    ant.velocity = math.multiply(combined, ant.speed);
+    ant.heading = Math.atan2(ant.velocity.y, ant.velocity.x);
+  } else {
+    // Pas d'obstacle, mouvement normal
+    ant.velocity = baseVelocity;
+  }
 
   // Vérifier si une source est détectée
   for (const source of foodSources) {
@@ -103,7 +119,7 @@ function detectedSourceBehavior(ant: Ant): void {
 /**
  * Comportement CARRY_TO_NEST : naviguer vers le nid
  */
-function carryToNestBehavior(ant: Ant, nest: Nest, _deltaTime: number): void {
+function carryToNestBehavior(ant: Ant, nest: Nest, _deltaTime: number, obstacles: Obstacle[]): void {
   // Naviguer vers le nid (steering)
   const desired = math.subtract(nest.position, ant.position);
   const distance = math.magnitude(desired);
@@ -116,6 +132,12 @@ function carryToNestBehavior(ant: Ant, nest: Nest, _deltaTime: number): void {
     // Devenir expérimenté
     ant.knowledgeLevel = KnowledgeLevel.EXPERIENCED;
 
+    // Réinitialiser la précision après la livraison
+    ant.targetPrecision = 1.0;
+    ant.detourDistance = 0;
+    ant.isDetouring = false;
+    ant.detourStartPos = null;
+
     // Retourner à la source
     if (ant.targetSource && ant.targetSource.capacity > 0) {
       ant.state = AntState.RETURN_TO_SOURCE;
@@ -124,17 +146,25 @@ function carryToNestBehavior(ant: Ant, nest: Nest, _deltaTime: number): void {
       ant.targetSource = null;
     }
   } else {
-    // Continuer vers le nid
+    // Calculer le vecteur d'évitement
+    const avoidance = calculateAvoidanceVector(ant, obstacles);
+
+    // Combiner direction désirée avec évitement
     const normalized = math.normalize(desired);
-    ant.velocity = math.multiply(normalized, ant.speed);
-    ant.heading = math.angleBetween(ant.position, nest.position);
+    let finalDirection = math.add(normalized, avoidance);
+    finalDirection = math.normalize(finalDirection);
+
+    ant.velocity = math.multiply(finalDirection, ant.speed);
+    ant.heading = Math.atan2(finalDirection.y, finalDirection.x);
   }
 }
 
 /**
  * Comportement RETURN_TO_SOURCE : retourner à la source
  */
-function returnToSourceBehavior(ant: Ant, _deltaTime: number): void {
+function returnToSourceBehavior(ant: Ant, _deltaTime: number, obstacles: Obstacle[]): void {
+  const random = getRng();
+
   if (!ant.targetSource) {
     ant.state = AntState.EXPLORE;
     return;
@@ -154,18 +184,44 @@ function returnToSourceBehavior(ant: Ant, _deltaTime: number): void {
     }
   }
 
-  // Naviguer vers la source
-  const desired = math.subtract(ant.targetSource.position, ant.position);
+  // Appliquer l'imprécision à la navigation
+  // Plus la précision est faible, plus la fourmi a du mal à trouver la source
+  const targetPos = { ...ant.targetSource.position };
+
+  // Ajouter une erreur de navigation basée sur l'imprécision
+  const errorMagnitude = (1 - ant.targetPrecision) * 50; // Jusqu'à 50 pixels d'erreur
+  targetPos.x += (random() - 0.5) * errorMagnitude;
+  targetPos.y += (random() - 0.5) * errorMagnitude;
+
+  // Naviguer vers la source (avec erreur)
+  const desired = math.subtract(targetPos, ant.position);
   const distance = math.magnitude(desired);
 
   if (distance < ant.targetSource.radius) {
     // Arrivé à la source !
     ant.state = AntState.DETECTED_SOURCE;
+    // Réinitialiser la précision
+    ant.targetPrecision = 1.0;
+    ant.detourDistance = 0;
+    ant.isDetouring = false;
+    ant.detourStartPos = null;
   } else {
-    // Continuer vers la source
+    // Calculer le vecteur d'évitement
+    const avoidance = calculateAvoidanceVector(ant, obstacles);
+
+    // Combiner direction désirée avec évitement
     const normalized = math.normalize(desired);
-    ant.velocity = math.multiply(normalized, ant.speed);
-    ant.heading = math.angleBetween(ant.position, ant.targetSource.position);
+    let finalDirection = math.add(normalized, avoidance);
+    finalDirection = math.normalize(finalDirection);
+
+    ant.velocity = math.multiply(finalDirection, ant.speed);
+    ant.heading = Math.atan2(finalDirection.y, finalDirection.x);
+
+    // Si la précision est trop faible, la fourmi peut perdre la source et retourner en exploration
+    if (ant.targetPrecision < 0.3 && random() < 0.01) {
+      ant.state = AntState.EXPLORE;
+      ant.targetSource = null;
+    }
   }
 }
 
@@ -219,7 +275,40 @@ function handleWallCollisions(ant: Ant): void {
 }
 
 /**
- * Gère les collisions avec les obstacles
+ * Calcule le vecteur d'évitement pour les obstacles proches
+ */
+function calculateAvoidanceVector(ant: Ant, obstacles: Obstacle[]): Vector2D {
+  const detectionRange = SIMULATION_CONSTANTS.OBSTACLE_DETECTION_RANGE;
+  let avoidance: Vector2D = { x: 0, y: 0 };
+
+  for (const obstacle of obstacles) {
+    const toObstacle = math.subtract(obstacle.position, ant.position);
+    const dist = math.magnitude(toObstacle);
+    const threatDistance = obstacle.radius + detectionRange;
+
+    if (dist < threatDistance && dist > 0) {
+      // Obstacle détecté dans la zone de menace
+      // Calculer un vecteur qui pousse la fourmi loin de l'obstacle
+      const awayFromObstacle = math.normalize(math.subtract(ant.position, obstacle.position));
+
+      // La force augmente quand on s'approche de l'obstacle
+      const strength = (1 - dist / threatDistance) * SIMULATION_CONSTANTS.AVOIDANCE_FORCE;
+
+      avoidance = math.add(avoidance, math.multiply(awayFromObstacle, strength));
+
+      // Marquer qu'on est en train de contourner
+      if (!ant.isDetouring && dist < threatDistance * 0.8) {
+        ant.isDetouring = true;
+        ant.detourStartPos = { ...ant.position };
+      }
+    }
+  }
+
+  return avoidance;
+}
+
+/**
+ * Gère les collisions avec les obstacles (dernier recours si évitement échoue)
  */
 function handleObstacleCollisions(ant: Ant, obstacles: Obstacle[]): void {
   const antRadius = SIMULATION_CONSTANTS.ANT_RADIUS;
@@ -229,7 +318,7 @@ function handleObstacleCollisions(ant: Ant, obstacles: Obstacle[]): void {
     const minDistance = obstacle.radius + antRadius;
 
     if (dist < minDistance) {
-      // Collision détectée !
+      // Collision détectée ! (l'évitement a échoué)
 
       // 1. Repositionner la fourmi en dehors de l'obstacle
       const angle = math.angleBetween(obstacle.position, ant.position);
@@ -247,6 +336,48 @@ function handleObstacleCollisions(ant: Ant, obstacles: Obstacle[]): void {
 
       // 5. Mettre à jour la direction
       ant.heading = Math.atan2(ant.velocity.y, ant.velocity.x);
+
+      // Perte importante de précision lors d'une collision directe
+      if (ant.targetSource) {
+        ant.targetPrecision = Math.max(
+          SIMULATION_CONSTANTS.MIN_PRECISION,
+          ant.targetPrecision - 0.3
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Met à jour le système de contournement et la perte de précision
+ */
+function updateDetourTracking(ant: Ant, deltaTime: number): void {
+  // Si la fourmi est en train de contourner
+  if (ant.isDetouring && ant.detourStartPos) {
+    // Calculer la distance parcourue depuis le début du contournement
+    const detourDist = math.distance(ant.detourStartPos, ant.position);
+    ant.detourDistance += detourDist * deltaTime * 10; // Facteur pour accumulation
+
+    // Appliquer la perte de précision proportionnelle au détour
+    const precisionLoss = ant.detourDistance * SIMULATION_CONSTANTS.DETOUR_LOSS_RATE;
+    ant.targetPrecision = Math.max(
+      SIMULATION_CONSTANTS.MIN_PRECISION,
+      1.0 - precisionLoss
+    );
+  } else {
+    // Récupération progressive de la précision quand pas de contournement
+    ant.targetPrecision = Math.min(
+      1.0,
+      ant.targetPrecision + SIMULATION_CONSTANTS.PRECISION_RECOVERY_RATE * deltaTime
+    );
+
+    // Réinitialiser la distance de détour progressivement
+    ant.detourDistance = Math.max(0, ant.detourDistance - 20 * deltaTime);
+
+    // Si on a récupéré, réinitialiser le contournement
+    if (ant.detourDistance < 1) {
+      ant.isDetouring = false;
+      ant.detourStartPos = null;
     }
   }
 }
@@ -277,7 +408,11 @@ export function createAnt(
     targetSource: null,
     load: 0,
     deliveryCount: 0,
-    speed: baseSpeed
+    speed: baseSpeed,
+    detourDistance: 0,
+    targetPrecision: 1.0,
+    isDetouring: false,
+    detourStartPos: null
   };
 }
 

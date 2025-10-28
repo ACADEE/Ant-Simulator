@@ -10,7 +10,7 @@ import type {
   SimulationMetrics,
   SimulationState
 } from './types';
-import { KnowledgeLevel, CANVAS_CONFIG, SIMULATION_CONSTANTS, SOURCE_COLORS } from './types';
+import { AntState, KnowledgeLevel, CANVAS_CONFIG, SIMULATION_CONSTANTS, SOURCE_COLORS } from './types';
 import { initRng, getRng } from './rng';
 import { SpatialGrid } from './SpatialGrid';
 import { ContactSystem } from './ContactSystem';
@@ -287,6 +287,47 @@ export class SimulationEngine {
   clearObstacles(): void {
     this.state.obstacles = [];
     this.nextObstacleId = 0;
+  }
+
+  /**
+   * Déplace une zone de nourriture et réinitialise les connaissances des fourmis
+   */
+  moveFoodSource(sourceId: number, newX: number, newY: number): void {
+    const source = this.state.foodSources.find(s => s.id === sourceId);
+    if (!source) return;
+
+    // Mettre à jour la position de la source
+    source.position.x = newX;
+    source.position.y = newY;
+
+    // Réinitialiser les connaissances des fourmis concernant cette source
+    for (const ant of this.state.ants) {
+      // Si la fourmi connaît cette source
+      const knownSourceIndex = ant.knownSources.findIndex(s => s.id === sourceId);
+      if (knownSourceIndex !== -1) {
+        // Retirer cette source de la liste des sources connues
+        ant.knownSources.splice(knownSourceIndex, 1);
+
+        // Si c'était la source cible, la fourmi perd sa mission
+        if (ant.targetSource?.id === sourceId) {
+          ant.targetSource = null;
+
+          // Si la fourmi était en train de retourner à cette source ou de porter de la nourriture
+          if (ant.state === AntState.RETURN_TO_SOURCE) {
+            // La fourmi perd complètement sa localisation et retourne en mode exploration
+            ant.state = AntState.EXPLORE;
+            ant.targetPrecision = 0.3; // Perte importante de précision
+            ant.detourDistance = 100; // Grande distance de détour simulée
+          }
+          // Si elle porte déjà de la nourriture (CARRY_TO_NEST), on la laisse terminer sa livraison
+        }
+
+        // Si la fourmi n'a plus de sources connues, elle redevient non informée
+        if (ant.knownSources.length === 0) {
+          ant.knowledgeLevel = KnowledgeLevel.NONE;
+        }
+      }
+    }
   }
 
   /**
