@@ -66,6 +66,13 @@ export interface Obstacle {
   radius: number;
 }
 
+// Phéromone
+export interface Pheromone {
+  position: Vector2D;
+  intensity: number;      // 0-1, décroît avec le temps
+  lastRefresh: number;    // Timestamp de dernière fourmi
+}
+
 // Paramètres de simulation
 export interface SimulationParams {
   numAnts: number;            // Nombre de fourmis
@@ -94,6 +101,7 @@ export interface SimulationState {
   foodSources: FoodSource[];
   nest: Nest;
   obstacles: Obstacle[];
+  pheromones: Pheromone[];
   params: SimulationParams;
   metrics: SimulationMetrics;
   isRunning: boolean;
@@ -136,7 +144,12 @@ export const SIMULATION_CONSTANTS = {
   FPS_TARGET: 60,
   METRICS_UPDATE_INTERVAL: 250, // ms
   GRAPH_HISTORY_LENGTH: 500,    // points (125s à 4Hz)
-  GRAPH_TIME_WINDOW: 125        // secondes
+  GRAPH_TIME_WINDOW: 125,       // secondes
+  PHEROMONE_RADIUS: 8,          // Rayon d'influence des phéromones
+  PHEROMONE_DECAY_RATE: 0.05,   // Vitesse de dissipation (par seconde)
+  PHEROMONE_DEPOSIT_INTERVAL: 0.1, // Intervalle de dépôt (secondes)
+  PHEROMONE_DETECTION_RADIUS: 15, // Rayon de détection par les fourmis
+  PHEROMONE_ADOPTION_PROBABILITY: 0.5 // Probabilité d'adoption via phéromones
 } as const;
 
 // Couleurs des états
@@ -156,3 +169,30 @@ export const NEST_COLOR = '#8B4513'; // Marron
 // Couleur des obstacles
 export const OBSTACLE_COLOR = '#6c757d'; // Gris
 export const OBSTACLE_BORDER_COLOR = '#495057'; // Gris foncé
+
+// Types pour la gamification
+export const GameStatus = {
+  LOCKED: 'LOCKED',
+  UNLOCKED: 'UNLOCKED',
+  ACTIVE: 'ACTIVE',
+  COMPLETED: 'COMPLETED'
+} as const;
+
+export type GameStatus = typeof GameStatus[keyof typeof GameStatus];
+
+export interface GameChallenge {
+  id: number;
+  name: string;
+  description: string;
+  objective: string;
+  icon: string;
+  status: GameStatus;
+  successCriteria?: () => boolean;
+}
+
+export interface GameState {
+  challenges: GameChallenge[];
+  activeChallenge: number | null;
+  tempPheromoneEraseZone: { x: number; y: number; radius: number } | null;
+  fireZone: { x: number; y: number; radius: number; active: boolean } | null;
+}

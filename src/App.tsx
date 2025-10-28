@@ -4,12 +4,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { SimulationEngine } from './simulation/SimulationEngine';
-import type { SimulationParams, GraphDataPoint } from './simulation/types';
-import { KnowledgeLevel, SIMULATION_CONSTANTS } from './simulation/types';
+import type { SimulationParams, GraphDataPoint, GameChallenge } from './simulation/types';
+import { KnowledgeLevel, SIMULATION_CONSTANTS, GameStatus } from './simulation/types';
 import { CanvasStage } from './components/CanvasStage';
 import { ControlPanel } from './components/ControlPanel';
 import { MetricsHUD } from './components/MetricsHUD';
 import { Dashboard } from './components/Dashboard';
+import { GamePanel } from './components/GamePanel';
 import './App.css';
 
 function App() {
@@ -29,12 +30,59 @@ function App() {
   const [obstacleSize, setObstacleSize] = useState(30);
   const [, forceUpdate] = useState(0);
 
+  // État de gamification
+  const [challenges, setChallenges] = useState<GameChallenge[]>([
+    {
+      id: 1,
+      name: '🔧 Le Détecteur de Panne',
+      description: 'Placez un obstacle géant au milieu du chemin entre une source et le nid.',
+      objective: 'Observer la capacité d\'adaptation de l\'essaim face à un obstacle',
+      icon: '🚧',
+      status: GameStatus.UNLOCKED
+    },
+    {
+      id: 2,
+      name: '🌦️ La Tempête de Phéromones',
+      description: 'Effacez une zone entière de phéromones pour simuler une perte de repères.',
+      objective: 'Observer comment l\'essaim reconstruit sa mémoire collective',
+      icon: '💨',
+      status: GameStatus.LOCKED
+    },
+    {
+      id: 3,
+      name: '🔮 Mutation Comportementale',
+      description: 'Modifiez la probabilité d\'adoption (20% puis 80%) pour voir l\'impact.',
+      objective: 'Comprendre le rôle de la diffusion d\'information',
+      icon: '⚗️',
+      status: GameStatus.LOCKED
+    },
+    {
+      id: 4,
+      name: '🧭 La Source Miraculée',
+      description: 'Ajoutez une seconde source plus proche ou plus riche.',
+      objective: 'Observer l\'optimisation émergente du choix collectif',
+      icon: '✨',
+      status: GameStatus.LOCKED
+    },
+    {
+      id: 5,
+      name: '🔥 Le Sauveur du Nid',
+      description: 'Déclenchez une alerte feu qui bloque temporairement l\'accès au nid.',
+      objective: 'Illustrer la coordination sous contrainte',
+      icon: '🚨',
+      status: GameStatus.LOCKED
+    }
+  ]);
+  const [activeChallenge, setActiveChallenge] = useState<number | null>(null);
+  const [fireZoneActive, setFireZoneActive] = useState(false);
+
   // Données pour les graphiques
   const [missionData, setMissionData] = useState<GraphDataPoint[]>([]);
   const [foodData, setFoodData] = useState<GraphDataPoint[]>([]);
   const [informedData, setInformedData] = useState<GraphDataPoint[]>([]);
   const [distributionData, setDistributionData] = useState<GraphDataPoint[]>([]);
   const [deliveryData, setDeliveryData] = useState<GraphDataPoint[]>([]);
+  const [remainingFoodData, setRemainingFoodData] = useState<GraphDataPoint[]>([]);
 
   // Références
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(initialParams));
@@ -128,6 +176,16 @@ function App() {
       const newData = [...prev, { time, value: deliveryRate }];
       return newData.slice(-maxLength);
     });
+
+    // 6. Nourriture restante par source
+    const remainingBySource: any = { time };
+    state.foodSources.forEach((source) => {
+      remainingBySource[`source${source.id}`] = source.capacity;
+    });
+    setRemainingFoodData(prev => {
+      const newData = [...prev, remainingBySource];
+      return newData.slice(-maxLength);
+    });
   };
 
   // Handlers
@@ -151,6 +209,7 @@ function App() {
     setInformedData([]);
     setDistributionData([]);
     setDeliveryData([]);
+    setRemainingFoodData([]);
     lastDeliveryCountRef.current = 0;
     lastUpdateRef.current = 0;
     lastMetricsUpdateRef.current = 0;
@@ -169,6 +228,88 @@ function App() {
   const handleCanvasClick = (x: number, y: number) => {
     if (obstacleMode) {
       engineRef.current.addObstacle({ x, y }, obstacleSize);
+    } else if (activeChallenge === 2) {
+      // Jeu 2: Effacer les phéromones dans une zone
+      engineRef.current.getPheromoneSystem().clearPheromonesInArea({ x, y }, 80);
+    } else if (activeChallenge === 4) {
+      // Jeu 4: Ajouter une nouvelle source
+      const state = engineRef.current.getState();
+      const nestPos = state.nest.position;
+      const distanceToNest = Math.sqrt(
+        Math.pow(x - nestPos.x, 2) + Math.pow(y - nestPos.y, 2)
+      );
+      if (distanceToNest > 100) {
+        // Au moins 100px du nid
+        engineRef.current.addFoodSource({ x, y }, params.sourceRadius, 150);
+      }
+    }
+  };
+
+  const handleActivateChallenge = (id: number) => {
+    setActiveChallenge(id);
+    setChallenges(prev =>
+      prev.map(c => (c.id === id ? { ...c, status: GameStatus.ACTIVE } : c))
+    );
+
+    // Actions spécifiques par challenge
+    switch (id) {
+      case 1: // Le Détecteur de Panne
+        setObstacleMode(true);
+        setObstacleSize(60); // Obstacle géant
+        break;
+
+      case 2: // La Tempête de phéromones
+        // Mode: cliquer pour effacer les phéromones
+        break;
+
+      case 3: // Mutation comportementale
+        // Réduire d'abord à 20%
+        handleParamsChange({ adoptionProbability: 0.2 });
+        break;
+
+      case 4: // La Source Miraculée
+        // Mode: cliquer pour ajouter une source
+        break;
+
+      case 5: // Le Sauveur du Nid
+        // Activer la zone de feu
+        setFireZoneActive(true);
+        break;
+    }
+  };
+
+  const handleCompleteChallenge = (id: number) => {
+    setChallenges(prev => {
+      const updated = prev.map(c => {
+        if (c.id === id) {
+          return { ...c, status: GameStatus.COMPLETED };
+        }
+        // Débloquer le suivant
+        if (c.id === id + 1) {
+          return { ...c, status: GameStatus.UNLOCKED };
+        }
+        return c;
+      });
+      return updated;
+    });
+
+    setActiveChallenge(null);
+
+    // Nettoyage après challenge
+    switch (id) {
+      case 1: // Le Détecteur de Panne
+        setObstacleMode(false);
+        setObstacleSize(30);
+        break;
+
+      case 3: // Mutation comportementale
+        // Restaurer la probabilité par défaut
+        handleParamsChange({ adoptionProbability: 0.7 });
+        break;
+
+      case 5: // Le Sauveur du Nid
+        setFireZoneActive(false);
+        break;
     }
   };
 
@@ -202,6 +343,16 @@ function App() {
           <div style={{ marginTop: '20px' }}>
             <MetricsHUD metrics={metrics} />
           </div>
+
+          <div style={{ marginTop: '20px' }}>
+            <GamePanel
+              challenges={challenges}
+              activeChallenge={activeChallenge}
+              onActivateChallenge={handleActivateChallenge}
+              onCompleteChallenge={handleCompleteChallenge}
+              simulationState={state}
+            />
+          </div>
         </aside>
 
         <main className="main-content">
@@ -211,6 +362,8 @@ function App() {
               obstacleMode={obstacleMode}
               obstacleSize={obstacleSize}
               onCanvasClick={handleCanvasClick}
+              activeChallenge={activeChallenge}
+              fireZoneActive={fireZoneActive}
             />
           </div>
 
@@ -220,6 +373,8 @@ function App() {
             informedData={informedData}
             distributionData={distributionData}
             deliveryData={deliveryData}
+            remainingFoodData={remainingFoodData}
+            foodSources={state.foodSources}
           />
         </main>
       </div>

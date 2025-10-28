@@ -15,7 +15,7 @@ import {
   Legend,
   ResponsiveContainer
 } from 'recharts';
-import type { GraphDataPoint } from '../simulation/types';
+import type { GraphDataPoint, FoodSource } from '../simulation/types';
 
 interface DashboardProps {
   missionData: GraphDataPoint[];
@@ -23,6 +23,8 @@ interface DashboardProps {
   informedData: GraphDataPoint[];
   distributionData: GraphDataPoint[];
   deliveryData: GraphDataPoint[];
+  remainingFoodData: GraphDataPoint[];
+  foodSources: FoodSource[];
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -30,7 +32,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   foodData,
   informedData,
   distributionData,
-  deliveryData
+  deliveryData,
+  remainingFoodData,
+  foodSources
 }) => {
   return (
     <div style={styles.container}>
@@ -134,8 +138,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </ResponsiveContainer>
         </GraphCard>
 
-        {/* Graphique 4: Distribution des connaissances */}
-        <GraphCard title="📊 Distribution des connaissances">
+        {/* Graphique 4: Distribution par source */}
+        <GraphCard title="📊 Distribution par source">
           <ResponsiveContainer width="100%" height={180}>
             <AreaChart data={distributionData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
@@ -214,6 +218,40 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 dot={false}
                 isAnimationActive={false}
               />
+            </LineChart>
+          </ResponsiveContainer>
+        </GraphCard>
+
+        {/* Graphique 6: Nourriture restante par source */}
+        <GraphCard title="🍔 Nourriture restante par source">
+          <ResponsiveContainer width="100%" height={180}>
+            <LineChart data={remainingFoodData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
+              <XAxis
+                dataKey="time"
+                type="number"
+                domain={[0, 'dataMax']}
+                label={{ value: 'Temps (s)', position: 'insideBottom', offset: -5 }}
+                tick={{ fontSize: 11 }}
+              />
+              <YAxis
+                label={{ value: 'Unités', angle: -90, position: 'insideLeft' }}
+                tick={{ fontSize: 11 }}
+              />
+              <Tooltip labelFormatter={(label) => `Temps: ${label}s`} />
+              <Legend wrapperStyle={{ fontSize: '11px' }} />
+              {foodSources.map((source) => (
+                <Line
+                  key={source.id}
+                  type="monotone"
+                  dataKey={`source${source.id}`}
+                  stroke={source.color}
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={false}
+                  name={`Source ${source.id + 1}`}
+                />
+              ))}
             </LineChart>
           </ResponsiveContainer>
         </GraphCard>

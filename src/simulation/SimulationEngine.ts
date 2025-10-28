@@ -14,6 +14,7 @@ import { KnowledgeLevel, CANVAS_CONFIG, SIMULATION_CONSTANTS, SOURCE_COLORS } fr
 import { initRng, getRng } from './rng';
 import { SpatialGrid } from './SpatialGrid';
 import { ContactSystem } from './ContactSystem';
+import { PheromoneSystem } from './PheromoneSystem';
 import { updateAntBehavior, createAnt, createFoodSource, createObstacle } from './AntBehaviors';
 import * as math from './math';
 
@@ -21,6 +22,7 @@ export class SimulationEngine {
   private state: SimulationState;
   private spatialGrid: SpatialGrid;
   private contactSystem: ContactSystem;
+  private pheromoneSystem: PheromoneSystem;
   private frameCount: number = 0;
   private nextObstacleId: number = 0;
 
@@ -28,6 +30,7 @@ export class SimulationEngine {
     this.state = this.initializeState(params);
     this.spatialGrid = new SpatialGrid(CANVAS_CONFIG.WIDTH, CANVAS_CONFIG.HEIGHT);
     this.contactSystem = new ContactSystem(params.contactRadius, params.adoptionProbability);
+    this.pheromoneSystem = new PheromoneSystem();
   }
 
   /**
@@ -105,6 +108,7 @@ export class SimulationEngine {
       foodSources,
       nest,
       obstacles: [],
+      pheromones: [],
       params,
       metrics,
       isRunning: false,
@@ -149,6 +153,10 @@ export class SimulationEngine {
 
     // Traiter les contacts sociaux
     this.contactSystem.processContacts(this.state.ants, this.spatialGrid, deltaTime);
+
+    // Mettre à jour le système de phéromones
+    this.pheromoneSystem.update(this.state.ants, deltaTime, this.state.elapsedTime);
+    this.state.pheromones = this.pheromoneSystem.getPheromones();
 
     // Mettre à jour les métriques
     this.updateMetrics();
@@ -227,6 +235,7 @@ export class SimulationEngine {
     this.state = this.initializeState(params);
     this.contactSystem.reset();
     this.contactSystem.updateParams(params.contactRadius, params.adoptionProbability);
+    this.pheromoneSystem.reset();
     this.frameCount = 0;
     this.nextObstacleId = 0;
   }
@@ -315,5 +324,39 @@ export class SimulationEngine {
    */
   isPaused(): boolean {
     return this.state.isPaused;
+  }
+
+  /**
+   * Retourne le système de phéromones (pour la gamification)
+   */
+  getPheromoneSystem(): PheromoneSystem {
+    return this.pheromoneSystem;
+  }
+
+  /**
+   * Ajoute une nouvelle source de nourriture (pour jeu 4)
+   */
+  addFoodSource(position: { x: number; y: number }, radius: number, capacity: number): void {
+    const id = this.state.foodSources.length;
+    const color = SOURCE_COLORS[id % SOURCE_COLORS.length];
+    const source = createFoodSource(id, position, radius, capacity, color);
+    this.state.foodSources.push(source);
+  }
+
+  /**
+   * Supprime tous les obstacles (pour jeu 1)
+   */
+  removeAllObstacles(): void {
+    this.clearObstacles();
+  }
+
+  /**
+   * Supprime le dernier obstacle ajouté (pour jeu 1)
+   */
+  removeLastObstacle(): void {
+    if (this.state.obstacles.length > 0) {
+      this.state.obstacles.pop();
+      this.nextObstacleId--;
+    }
   }
 }
