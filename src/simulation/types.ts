@@ -86,6 +86,7 @@ export interface SimulationMetrics {
   propagationRate: number;    // Taux de propagation (%)
   contactsPerMinute: number;  // Contacts/minute
   foodBySource: Map<number, number>; // Distribution par source
+  pheromoneTrails: number;    // Nombre de trails de phéromones actives
 }
 
 // État complet de la simulation
@@ -99,6 +100,7 @@ export interface SimulationState {
   isRunning: boolean;
   isPaused: boolean;
   elapsedTime: number;
+  pheromonesEnabled: boolean; // Activer/désactiver les phéromones
 }
 
 // Données pour les graphiques

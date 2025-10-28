@@ -4,6 +4,7 @@
 
 import React, { useRef, useEffect } from 'react';
 import type { SimulationState, Ant, FoodSource, Obstacle } from '../simulation/types';
+import type { PheromoneTrail } from '../simulation/PheromoneSystem';
 import {
   AntState,
   STATE_COLORS,
@@ -18,6 +19,7 @@ interface CanvasStageProps {
   state: SimulationState;
   obstacleMode: boolean;
   obstacleSize: number;
+  pheromoneTrails: PheromoneTrail[];
   onCanvasClick?: (x: number, y: number) => void;
 }
 
@@ -25,6 +27,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   state,
   obstacleMode,
   obstacleSize,
+  pheromoneTrails,
   onCanvasClick
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -74,6 +77,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ctx.fillStyle = CANVAS_CONFIG.BACKGROUND_COLOR;
     ctx.fillRect(0, 0, CANVAS_CONFIG.WIDTH, CANVAS_CONFIG.HEIGHT);
 
+    // Dessiner les phéromones (en premier, en arrière-plan)
+    if (state.pheromonesEnabled) {
+      drawPheromones(ctx, pheromoneTrails);
+    }
+
     // Dessiner les sources de nourriture
     drawFoodSources(ctx, state.foodSources);
 
@@ -114,6 +122,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     </div>
   );
 };
+
+/**
+ * Dessine les phéromones
+ */
+function drawPheromones(ctx: CanvasRenderingContext2D, trails: PheromoneTrail[]): void {
+  for (const trail of trails) {
+    const { position, intensity } = trail;
+
+    // Couleur bleu-vert semi-transparente
+    const alpha = Math.min(intensity * 0.5, 0.5);
+    ctx.fillStyle = `rgba(0, 150, 255, ${alpha})`;
+
+    // Dessiner un petit cercle
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
 
 /**
  * Dessine les sources de nourriture

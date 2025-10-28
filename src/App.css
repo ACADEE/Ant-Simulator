@@ -41,11 +41,16 @@
   flex-shrink: 0;
 }
 
+.sidebar-right {
+  flex-shrink: 0;
+}
+
 .main-content {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0; /* Important pour éviter l'overflow */
 }
 
 .canvas-container {

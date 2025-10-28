@@ -14,6 +14,7 @@ import { KnowledgeLevel, CANVAS_CONFIG, SIMULATION_CONSTANTS, SOURCE_COLORS } fr
 import { initRng, getRng } from './rng';
 import { SpatialGrid } from './SpatialGrid';
 import { ContactSystem } from './ContactSystem';
+import { PheromoneSystem } from './PheromoneSystem';
 import { updateAntBehavior, createAnt, createFoodSource, createObstacle } from './AntBehaviors';
 import * as math from './math';
 
@@ -21,6 +22,7 @@ export class SimulationEngine {
   private state: SimulationState;
   private spatialGrid: SpatialGrid;
   private contactSystem: ContactSystem;
+  private pheromoneSystem: PheromoneSystem;
   private frameCount: number = 0;
   private nextObstacleId: number = 0;
 
@@ -28,6 +30,7 @@ export class SimulationEngine {
     this.state = this.initializeState(params);
     this.spatialGrid = new SpatialGrid(CANVAS_CONFIG.WIDTH, CANVAS_CONFIG.HEIGHT);
     this.contactSystem = new ContactSystem(params.contactRadius, params.adoptionProbability);
+    this.pheromoneSystem = new PheromoneSystem(0.3, 15);
   }
 
   /**
@@ -97,7 +100,8 @@ export class SimulationEngine {
       totalFoodCollected: 0,
       propagationRate: 0,
       contactsPerMinute: 0,
-      foodBySource: new Map()
+      foodBySource: new Map(),
+      pheromoneTrails: 0
     };
 
     return {
@@ -109,7 +113,8 @@ export class SimulationEngine {
       metrics,
       isRunning: false,
       isPaused: false,
-      elapsedTime: 0
+      elapsedTime: 0,
+      pheromonesEnabled: true
     };
   }
 
@@ -149,6 +154,17 @@ export class SimulationEngine {
 
     // Traiter les contacts sociaux
     this.contactSystem.processContacts(this.state.ants, this.spatialGrid, deltaTime);
+
+    // Mettre à jour le système de phéromones
+    if (this.state.pheromonesEnabled) {
+      this.pheromoneSystem.updateAnts(this.state.ants, this.state.elapsedTime);
+      this.pheromoneSystem.update(deltaTime);
+
+      // Détecter les phéromones pour chaque fourmi
+      for (const ant of this.state.ants) {
+        this.pheromoneSystem.detectPheromones(ant);
+      }
+    }
 
     // Mettre à jour les métriques
     this.updateMetrics();
@@ -194,6 +210,9 @@ export class SimulationEngine {
 
     // Contacts par minute
     metrics.contactsPerMinute = this.contactSystem.getContactsPerMinute();
+
+    // Trails de phéromones
+    metrics.pheromoneTrails = this.pheromoneSystem.getTrailCount();
   }
 
   /**
@@ -227,6 +246,7 @@ export class SimulationEngine {
     this.state = this.initializeState(params);
     this.contactSystem.reset();
     this.contactSystem.updateParams(params.contactRadius, params.adoptionProbability);
+    this.pheromoneSystem.reset();
     this.frameCount = 0;
     this.nextObstacleId = 0;
   }
@@ -315,5 +335,45 @@ export class SimulationEngine {
    */
   isPaused(): boolean {
     return this.state.isPaused;
+  }
+
+  /**
+   * Obtient le système de phéromones
+   */
+  getPheromoneSystem(): PheromoneSystem {
+    return this.pheromoneSystem;
+  }
+
+  /**
+   * Active/désactive les phéromones
+   */
+  setPheromonesEnabled(enabled: boolean): void {
+    this.state.pheromonesEnabled = enabled;
+    if (!enabled) {
+      this.pheromoneSystem.clearAll();
+    }
+  }
+
+  /**
+   * Ajoute une source de nourriture manuellement
+   */
+  addFoodSource(position: { x: number; y: number }): FoodSource {
+    const id = this.state.foodSources.length;
+    const source = createFoodSource(
+      id,
+      position,
+      this.state.params.sourceRadius,
+      100,
+      SOURCE_COLORS[id % SOURCE_COLORS.length]
+    );
+    this.state.foodSources.push(source);
+    return source;
+  }
+
+  /**
+   * Efface les phéromones dans une zone
+   */
+  clearPheromonesInArea(center: { x: number; y: number }, radius: number): number {
+    return this.pheromoneSystem.clearArea(center, radius);
   }
 }
