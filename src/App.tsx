@@ -10,6 +10,7 @@ import { CanvasStage } from './components/CanvasStage';
 import { ControlPanel } from './components/ControlPanel';
 import { MetricsHUD } from './components/MetricsHUD';
 import { Dashboard } from './components/Dashboard';
+import { Challenges, CHALLENGES, type ChallengeStatus } from './components/Challenges';
 import './App.css';
 
 function App() {
@@ -35,6 +36,15 @@ function App() {
   const [informedData, setInformedData] = useState<GraphDataPoint[]>([]);
   const [distributionData, setDistributionData] = useState<GraphDataPoint[]>([]);
   const [deliveryData, setDeliveryData] = useState<GraphDataPoint[]>([]);
+
+  // État des défis
+  const [challengeStatuses, setChallengeStatuses] = useState<ChallengeStatus[]>(
+    CHALLENGES.map(challenge => ({
+      id: challenge.id,
+      started: false,
+      completed: false
+    }))
+  );
 
   // Références
   const engineRef = useRef<SimulationEngine>(new SimulationEngine(initialParams));
@@ -154,6 +164,15 @@ function App() {
     lastDeliveryCountRef.current = 0;
     lastUpdateRef.current = 0;
     lastMetricsUpdateRef.current = 0;
+
+    // Réinitialiser les défis
+    setChallengeStatuses(
+      CHALLENGES.map(challenge => ({
+        id: challenge.id,
+        started: false,
+        completed: false
+      }))
+    );
   };
 
   const handleParamsChange = (newParams: Partial<SimulationParams>) => {
@@ -202,6 +221,13 @@ function App() {
           <div style={{ marginTop: '20px' }}>
             <MetricsHUD metrics={metrics} />
           </div>
+
+          <Challenges
+            metrics={metrics}
+            isRunning={state.isRunning}
+            challengeStatuses={challengeStatuses}
+            onChallengeUpdate={setChallengeStatuses}
+          />
         </aside>
 
         <main className="main-content">
