@@ -12,12 +12,16 @@ interface ControlPanelProps {
   isPaused: boolean;
   obstacleMode: boolean;
   obstacleSize: number;
+  activityMode: boolean;
+  eraseRadius: number;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
   onParamsChange: (params: Partial<SimulationParams>) => void;
   onToggleObstacleMode: () => void;
   onObstacleSizeChange: (size: number) => void;
+  onToggleActivityMode: () => void;
+  onEraseRadiusChange: (radius: number) => void;
 }
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
@@ -26,12 +30,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   isPaused,
   obstacleMode,
   obstacleSize,
+  activityMode,
+  eraseRadius,
   onStart,
   onPause,
   onReset,
   onParamsChange,
   onToggleObstacleMode,
-  onObstacleSizeChange
+  onObstacleSizeChange,
+  onToggleActivityMode,
+  onEraseRadiusChange
 }) => {
   return (
     <div style={styles.panel}>
@@ -58,8 +66,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </Button>
       </Section>
 
-      {/* Section Obstacles */}
-      <Section title="🚧 OBSTACLES">
+      {/* Section Obstacles et Activité */}
+      <Section title="🚧 OBSTACLES & ACTIVITÉ">
         <Button
           onClick={onToggleObstacleMode}
           variant={obstacleMode ? 'danger' : 'success'}
@@ -96,6 +104,46 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 }}
               />
               <p style={styles.previewLabel}>Aperçu (50%)</p>
+            </div>
+          </>
+        )}
+
+        <Button
+          onClick={onToggleActivityMode}
+          variant={activityMode ? 'danger' : 'primary'}
+          fullWidth
+          style={activityMode ? { animation: 'pulse 1.5s infinite', marginTop: '8px' } : { marginTop: '8px' }}
+        >
+          {activityMode ? '✅ Mode Activité ACTIVÉ' : '🧹 Activer Mode Activité'}
+        </Button>
+
+        {activityMode && (
+          <>
+            <InfoBox>
+              💡 Déplacez la souris sur le canvas pour effacer les phéromones (Défi 2)
+            </InfoBox>
+
+            <Slider
+              label={`Rayon d'effacement: ${eraseRadius}px`}
+              min={20}
+              max={100}
+              value={eraseRadius}
+              onChange={onEraseRadiusChange}
+            />
+
+            <div style={styles.preview}>
+              <div
+                style={{
+                  width: eraseRadius,
+                  height: eraseRadius,
+                  borderRadius: '50%',
+                  backgroundColor: '#007bff',
+                  border: '2px solid #0056b3',
+                  margin: '0 auto',
+                  opacity: 0.3
+                }}
+              />
+              <p style={styles.previewLabel}>Aperçu (30%)</p>
             </div>
           </>
         )}
@@ -246,14 +294,12 @@ const InfoBox: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 const styles: { [key: string]: React.CSSProperties } = {
   panel: {
-    width: '300px',
     backgroundColor: 'white',
     border: '2px solid #dee2e6',
     borderRadius: '8px',
-    padding: '20px',
+    padding: '16px',
     boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-    maxHeight: '800px',
-    overflowY: 'auto'
+    height: 'fit-content'
   },
   section: {
     marginBottom: '20px',

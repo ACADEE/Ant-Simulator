@@ -3,13 +3,14 @@
  */
 
 import React, { useRef, useEffect } from 'react';
-import type { SimulationState, Ant, FoodSource, Obstacle } from '../simulation/types';
+import type { SimulationState, Ant, FoodSource, Obstacle, Pheromone } from '../simulation/types';
 import {
   AntState,
   STATE_COLORS,
   NEST_COLOR,
   OBSTACLE_COLOR,
   OBSTACLE_BORDER_COLOR,
+  PHEROMONE_COLOR,
   CANVAS_CONFIG,
   SIMULATION_CONSTANTS
 } from '../simulation/types';
@@ -18,32 +19,43 @@ interface CanvasStageProps {
   state: SimulationState;
   obstacleMode: boolean;
   obstacleSize: number;
+  activityMode: boolean;
+  eraseRadius: number;
   onCanvasClick?: (x: number, y: number) => void;
+  onCanvasMove?: (x: number, y: number) => void;
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   state,
   obstacleMode,
   obstacleSize,
-  onCanvasClick
+  activityMode,
+  eraseRadius,
+  onCanvasClick,
+  onCanvasMove
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mousePos, setMousePos] = React.useState<{ x: number; y: number } | null>(null);
 
-  // Gérer le mouvement de la souris pour l'aperçu d'obstacle
+  // Gérer le mouvement de la souris pour l'aperçu d'obstacle ou l'effacement
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!obstacleMode) {
-      setMousePos(null);
-      return;
-    }
-
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    setMousePos({ x, y });
+
+    if (obstacleMode || activityMode) {
+      setMousePos({ x, y });
+    } else {
+      setMousePos(null);
+    }
+
+    // Appeler onCanvasMove si en mode activité
+    if (activityMode && onCanvasMove) {
+      onCanvasMove(x, y);
+    }
   };
 
   const handleMouseLeave = () => {
@@ -74,6 +86,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ctx.fillStyle = CANVAS_CONFIG.BACKGROUND_COLOR;
     ctx.fillRect(0, 0, CANVAS_CONFIG.WIDTH, CANVAS_CONFIG.HEIGHT);
 
+    // Dessiner les phéromones en premier (arrière-plan)
+    drawPheromones(ctx, state.pheromones);
+
     // Dessiner les sources de nourriture
     drawFoodSources(ctx, state.foodSources);
 
@@ -91,6 +106,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       drawObstaclePreview(ctx, mousePos.x, mousePos.y, obstacleSize);
     }
 
+    // Dessiner le cercle d'effacement si en mode activité
+    if (activityMode && mousePos) {
+      drawEraseCircle(ctx, mousePos.x, mousePos.y, eraseRadius);
+    }
+
     // Dessiner la légende
     drawLegend(ctx);
   });
@@ -104,7 +124,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         style={{
           border: '2px solid #dee2e6',
           borderRadius: '8px',
-          cursor: obstacleMode ? 'crosshair' : 'default',
+          cursor: obstacleMode ? 'crosshair' : activityMode ? 'none' : 'default',
           backgroundColor: CANVAS_CONFIG.BACKGROUND_COLOR
         }}
         onMouseMove={handleMouseMove}
@@ -114,6 +134,41 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     </div>
   );
 };
+
+/**
+ * Dessine les phéromones avec effet flou bleu diffus
+ */
+function drawPheromones(ctx: CanvasRenderingContext2D, pheromones: Pheromone[]): void {
+  // Sauvegarder l'état du contexte
+  ctx.save();
+
+  // Activer le flou pour un effet diffus
+  ctx.filter = 'blur(8px)';
+
+  for (const pheromone of pheromones) {
+    const { position, intensity, radius } = pheromone;
+
+    // Créer un gradient radial pour l'effet diffus
+    const gradient = ctx.createRadialGradient(
+      position.x, position.y, 0,
+      position.x, position.y, radius
+    );
+
+    // Centre plus opaque, bords transparents
+    const alpha = intensity * 0.4; // Opacité max de 40%
+    gradient.addColorStop(0, `${PHEROMONE_COLOR}${Math.floor(alpha * 255).toString(16).padStart(2, '0')}`);
+    gradient.addColorStop(0.5, `${PHEROMONE_COLOR}${Math.floor(alpha * 0.5 * 255).toString(16).padStart(2, '0')}`);
+    gradient.addColorStop(1, `${PHEROMONE_COLOR}00`); // Transparent
+
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Restaurer l'état du contexte
+  ctx.restore();
+}
 
 /**
  * Dessine les sources de nourriture
@@ -288,6 +343,42 @@ function drawObstaclePreview(
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Dessine le cercle d'effacement pour le mode activité
+ */
+function drawEraseCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number
+): void {
+  // Cercle extérieur
+  ctx.strokeStyle = '#007bff';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Remplissage semi-transparent
+  ctx.fillStyle = 'rgba(0, 123, 255, 0.1)';
+  ctx.fill();
+
+  // Croix au centre
+  ctx.strokeStyle = '#007bff';
+  ctx.lineWidth = 2;
+  const crossSize = 10;
+  ctx.beginPath();
+  ctx.moveTo(x - crossSize, y);
+  ctx.lineTo(x + crossSize, y);
+  ctx.moveTo(x, y - crossSize);
+  ctx.lineTo(x, y + crossSize);
+  ctx.stroke();
+
   ctx.globalAlpha = 1;
 }
 

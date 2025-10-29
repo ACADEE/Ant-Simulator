@@ -239,37 +239,40 @@ const styles: { [key: string]: React.CSSProperties } = {
     backgroundColor: 'white',
     border: '2px solid #dee2e6',
     borderRadius: '8px',
-    padding: '20px',
+    padding: '12px',
     boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-    marginTop: '20px'
+    height: '100%',
+    overflowY: 'auto'
   },
   title: {
-    fontSize: '16px',
+    fontSize: '14px',
     fontWeight: 'bold',
     textTransform: 'uppercase',
     color: '#495057',
-    marginBottom: '20px',
+    marginBottom: '12px',
+    marginTop: 0,
     letterSpacing: '0.5px'
   },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))',
-    gap: '20px'
+    gridTemplateColumns: 'repeat(5, 1fr)',
+    gap: '12px'
   },
   graphCard: {
     backgroundColor: '#f8f9fa',
     border: '1px solid #dee2e6',
     borderRadius: '6px',
-    padding: '16px'
+    padding: '10px'
   },
   graphTitle: {
-    fontSize: '13px',
+    fontSize: '11px',
     fontWeight: 'bold',
     color: '#212529',
-    marginBottom: '12px'
+    marginBottom: '8px',
+    margin: 0
   },
   graphContent: {
     width: '100%',
-    height: '180px'
+    height: '160px'
   }
 };

@@ -10,6 +10,7 @@ import { CanvasStage } from './components/CanvasStage';
 import { ControlPanel } from './components/ControlPanel';
 import { MetricsHUD } from './components/MetricsHUD';
 import { Dashboard } from './components/Dashboard';
+import { ChallengesPanel } from './components/ChallengesPanel';
 import './App.css';
 
 function App() {
@@ -27,6 +28,8 @@ function App() {
   const [params, setParams] = useState<SimulationParams>(initialParams);
   const [obstacleMode, setObstacleMode] = useState(false);
   const [obstacleSize, setObstacleSize] = useState(30);
+  const [activityMode, setActivityMode] = useState(false);
+  const [eraseRadius, setEraseRadius] = useState(40);
   const [, forceUpdate] = useState(0);
 
   // Données pour les graphiques
@@ -164,11 +167,27 @@ function App() {
 
   const handleToggleObstacleMode = () => {
     setObstacleMode(!obstacleMode);
+    if (!obstacleMode) {
+      setActivityMode(false); // Désactiver le mode activité si on active les obstacles
+    }
+  };
+
+  const handleToggleActivityMode = () => {
+    setActivityMode(!activityMode);
+    if (!activityMode) {
+      setObstacleMode(false); // Désactiver le mode obstacle si on active le mode activité
+    }
   };
 
   const handleCanvasClick = (x: number, y: number) => {
     if (obstacleMode) {
       engineRef.current.addObstacle({ x, y }, obstacleSize);
+    }
+  };
+
+  const handleCanvasMove = (x: number, y: number) => {
+    if (activityMode) {
+      engineRef.current.erasePheromoneArea({ x, y }, eraseRadius);
     }
   };
 
@@ -184,6 +203,7 @@ function App() {
       </header>
 
       <div className="app-layout">
+        {/* Colonne gauche : Contrôles */}
         <aside className="sidebar-left">
           <ControlPanel
             params={params}
@@ -191,29 +211,43 @@ function App() {
             isPaused={state.isPaused}
             obstacleMode={obstacleMode}
             obstacleSize={obstacleSize}
+            activityMode={activityMode}
+            eraseRadius={eraseRadius}
             onStart={handleStart}
             onPause={handlePause}
             onReset={handleReset}
             onParamsChange={handleParamsChange}
             onToggleObstacleMode={handleToggleObstacleMode}
             onObstacleSizeChange={setObstacleSize}
+            onToggleActivityMode={handleToggleActivityMode}
+            onEraseRadiusChange={setEraseRadius}
           />
 
-          <div style={{ marginTop: '20px' }}>
-            <MetricsHUD metrics={metrics} />
-          </div>
+          <MetricsHUD metrics={metrics} />
         </aside>
 
+        {/* Centre : Canvas */}
         <main className="main-content">
           <div className="canvas-container">
             <CanvasStage
               state={state}
               obstacleMode={obstacleMode}
               obstacleSize={obstacleSize}
+              activityMode={activityMode}
+              eraseRadius={eraseRadius}
               onCanvasClick={handleCanvasClick}
+              onCanvasMove={handleCanvasMove}
             />
           </div>
+        </main>
 
+        {/* Colonne droite : Défis */}
+        <aside className="sidebar-right">
+          <ChallengesPanel />
+        </aside>
+
+        {/* Bas : Graphiques */}
+        <div className="dashboard-area">
           <Dashboard
             missionData={missionData}
             foodData={foodData}
@@ -221,7 +255,7 @@ function App() {
             distributionData={distributionData}
             deliveryData={deliveryData}
           />
-        </main>
+        </div>
       </div>
 
       <footer className="app-footer">

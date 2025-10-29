@@ -15,6 +15,7 @@ import { initRng, getRng } from './rng';
 import { SpatialGrid } from './SpatialGrid';
 import { ContactSystem } from './ContactSystem';
 import { updateAntBehavior, createAnt, createFoodSource, createObstacle } from './AntBehaviors';
+import { updatePheromones, depositPheromones, erasePheromones } from './PheromoneSystem';
 import * as math from './math';
 
 export class SimulationEngine {
@@ -23,6 +24,7 @@ export class SimulationEngine {
   private contactSystem: ContactSystem;
   private frameCount: number = 0;
   private nextObstacleId: number = 0;
+  private pheromoneDepositTimes: Map<number, number> = new Map();
 
   constructor(params: SimulationParams) {
     this.state = this.initializeState(params);
@@ -105,6 +107,7 @@ export class SimulationEngine {
       foodSources,
       nest,
       obstacles: [],
+      pheromones: [],
       params,
       metrics,
       isRunning: false,
@@ -149,6 +152,19 @@ export class SimulationEngine {
 
     // Traiter les contacts sociaux
     this.contactSystem.processContacts(this.state.ants, this.spatialGrid, deltaTime);
+
+    // Mettre à jour les phéromones
+    this.state.pheromones = updatePheromones(this.state.pheromones, deltaTime);
+
+    // Déposer des phéromones pour chaque fourmi
+    for (const ant of this.state.ants) {
+      this.state.pheromones = depositPheromones(
+        ant,
+        this.state.pheromones,
+        this.state.elapsedTime,
+        this.pheromoneDepositTimes
+      );
+    }
 
     // Mettre à jour les métriques
     this.updateMetrics();
@@ -287,6 +303,13 @@ export class SimulationEngine {
   clearObstacles(): void {
     this.state.obstacles = [];
     this.nextObstacleId = 0;
+  }
+
+  /**
+   * Efface les phéromones dans une zone
+   */
+  erasePheromoneArea(position: { x: number; y: number }, radius: number): void {
+    this.state.pheromones = erasePheromones(this.state.pheromones, position, radius);
   }
 
   /**

@@ -66,6 +66,15 @@ export interface Obstacle {
   radius: number;
 }
 
+// Phéromone
+export interface Pheromone {
+  id: number;
+  position: Vector2D;
+  intensity: number;       // 0-1, diminue avec le temps
+  radius: number;          // Rayon d'effet
+  createdAt: number;       // Timestamp de création
+}
+
 // Paramètres de simulation
 export interface SimulationParams {
   numAnts: number;            // Nombre de fourmis
@@ -94,6 +103,7 @@ export interface SimulationState {
   foodSources: FoodSource[];
   nest: Nest;
   obstacles: Obstacle[];
+  pheromones: Pheromone[];
   params: SimulationParams;
   metrics: SimulationMetrics;
   isRunning: boolean;
@@ -156,3 +166,15 @@ export const NEST_COLOR = '#8B4513'; // Marron
 // Couleur des obstacles
 export const OBSTACLE_COLOR = '#6c757d'; // Gris
 export const OBSTACLE_BORDER_COLOR = '#495057'; // Gris foncé
+
+// Couleur des phéromones
+export const PHEROMONE_COLOR = '#007bff'; // Bleu
+
+// Constantes pour les phéromones
+export const PHEROMONE_CONSTANTS = {
+  DECAY_RATE: 0.2,           // Taux de décroissance par seconde
+  DEPOSIT_INTERVAL: 0.1,      // Intervalle de dépôt (secondes)
+  INITIAL_INTENSITY: 1.0,     // Intensité initiale
+  RADIUS: 15,                 // Rayon d'effet
+  MIN_INTENSITY: 0.05         // Intensité minimum avant suppression
+} as const;

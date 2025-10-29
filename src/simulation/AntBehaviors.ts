@@ -223,30 +223,60 @@ function handleWallCollisions(ant: Ant): void {
  */
 function handleObstacleCollisions(ant: Ant, obstacles: Obstacle[]): void {
   const antRadius = SIMULATION_CONSTANTS.ANT_RADIUS;
+  const detectionDistance = 20; // Distance de détection anticipée
 
   for (const obstacle of obstacles) {
     const dist = math.distance(ant.position, obstacle.position);
     const minDistance = obstacle.radius + antRadius;
 
-    if (dist < minDistance) {
-      // Collision détectée !
+    if (dist < minDistance + detectionDistance) {
+      // Obstacle détecté : contournement nécessaire
 
-      // 1. Repositionner la fourmi en dehors de l'obstacle
-      const angle = math.angleBetween(obstacle.position, ant.position);
-      ant.position.x = obstacle.position.x + Math.cos(angle) * minDistance;
-      ant.position.y = obstacle.position.y + Math.sin(angle) * minDistance;
+      if (dist < minDistance) {
+        // Collision directe : repositionner la fourmi en dehors
+        const angle = math.angleBetween(obstacle.position, ant.position);
+        ant.position.x = obstacle.position.x + Math.cos(angle) * minDistance;
+        ant.position.y = obstacle.position.y + Math.sin(angle) * minDistance;
+      }
 
-      // 2. Calculer la normale de collision
-      const normal = math.normalize(math.subtract(ant.position, obstacle.position));
+      // Calculer la direction vers l'obstacle
+      const toObstacle = math.subtract(obstacle.position, ant.position);
+      const angle = Math.atan2(toObstacle.y, toObstacle.x);
 
-      // 3. Réfléchir la vélocité (rebond)
-      ant.velocity = math.reflect(ant.velocity, normal);
+      // Déterminer le meilleur angle de contournement (±90°)
+      const random = getRng();
+      const turnDirection = random() < 0.5 ? 1 : -1; // Gauche ou droite aléatoire
 
-      // 4. Appliquer friction
-      ant.velocity = math.multiply(ant.velocity, SIMULATION_CONSTANTS.OBSTACLE_BOUNCE_FRICTION);
+      // Si la fourmi a une cible (nid ou source), choisir le côté optimal
+      let avoidanceAngle = angle + (Math.PI / 2) * turnDirection;
 
-      // 5. Mettre à jour la direction
-      ant.heading = Math.atan2(ant.velocity.y, ant.velocity.x);
+      if (ant.state === AntState.CARRY_TO_NEST || ant.state === AntState.RETURN_TO_SOURCE) {
+        // Fourmi avec mission : choisir le côté qui nous rapproche de la cible
+        const targetPos = ant.state === AntState.CARRY_TO_NEST
+          ? { x: CANVAS_CONFIG.WIDTH / 2, y: CANVAS_CONFIG.HEIGHT / 2 } // Position approximative du nid
+          : (ant.targetSource?.position || ant.position);
+
+        const leftAngle = angle + Math.PI / 2;
+        const rightAngle = angle - Math.PI / 2;
+
+        const leftPos = {
+          x: ant.position.x + Math.cos(leftAngle) * 20,
+          y: ant.position.y + Math.sin(leftAngle) * 20
+        };
+        const rightPos = {
+          x: ant.position.x + Math.cos(rightAngle) * 20,
+          y: ant.position.y + Math.sin(rightAngle) * 20
+        };
+
+        const leftDist = math.distance(leftPos, targetPos);
+        const rightDist = math.distance(rightPos, targetPos);
+
+        avoidanceAngle = leftDist < rightDist ? leftAngle : rightAngle;
+      }
+
+      // Appliquer la direction de contournement
+      ant.heading = avoidanceAngle;
+      ant.velocity = math.vectorFromAngle(ant.heading, ant.speed);
     }
   }
 }
